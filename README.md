@@ -2,7 +2,7 @@
 
 Terraform code and a GitHub Actions pipeline that run a containerised FastAPI service on AWS ECS Fargate, behind an application load balancer. It exists to show the whole path from a commit to a running container, and which identity is allowed to do what along the way.
 
-Status: the infrastructure has never been applied to an AWS account, and the workflows have never run on GitHub. The Python app and its tests run locally. The Terraform code is checked by static tests that parse it, but `terraform fmt` and `terraform validate` have not been run on it yet. See [Results](#results) and [Not run yet](#not-run-yet) for what that covers.
+Status: the infrastructure has never been applied to an AWS account. The app tests and the Terraform checks (`terraform fmt -check` and `terraform validate`) passed in GitHub Actions on 20 December 2026. The deploy job has never run, because no AWS role is configured for the repository. See [Results](#results) and [Not run yet](#not-run-yet) for what that covers.
 
 The repository has three parts:
 
@@ -137,7 +137,7 @@ The Terraform and workflow tests are static. They read the files and never conta
 
 ## Results
 
-Run locally on macOS with Python 3.13.9, on 2026-12-20. The Dockerfile and the CI workflow use Python 3.12, and the tests have not been run on that version.
+Run locally on macOS with Python 3.13.9, on 2026-12-20. The Dockerfile and the CI workflow use Python 3.12; the CI run passed on that version on 20 December 2026.
 
 | Command | Result |
 | --- | --- |
@@ -153,10 +153,9 @@ There are no performance numbers, cost figures or deployment timings in this REA
 
 | What | Needed to run it |
 | --- | --- |
-| `terraform fmt -check -recursive` and `terraform validate` | Terraform 1.10 or newer. It was not installed on the machine used for the local run. The commands are in the `terraform` job of `.github/workflows/ci.yml`, so the first pull request will run them. Until then, the Terraform code may contain formatting differences or provider-level errors that the static tests cannot see. |
 | `terraform plan` and `terraform apply` | An AWS account, a state bucket and the two files described under "The infrastructure". |
 | `docker build` | Docker. The Dockerfile has not been built. |
-| Both GitHub Actions workflows | Pushing the repository to GitHub. The deploy job also needs the applied infrastructure and the repository variables. |
+| The deploy job | The applied infrastructure and the repository variables. Without them the job is skipped, which is what happened on the first push. |
 | The OIDC role assumption, the rolling deployment, the circuit breaker rollback and the alarms | All of the above. None of this behaviour has been observed. The descriptions in this README are what the configuration is written to do. |
 
 ## Limitations
@@ -174,7 +173,7 @@ There are no performance numbers, cost figures or deployment timings in this REA
 
 ## Next steps
 
-1. Run `terraform fmt` and `terraform validate`, then apply the stack to a sandbox account and record what happens in the first deploy.
+1. Apply the stack to a sandbox account and record what happens in the first deploy.
 2. Deploy a commit that breaks `/health` and check that the circuit breaker rolls back and the deploy job fails.
 3. Add target tracking autoscaling on CPU.
 4. Add a `terraform plan` job for pull requests, with a second, read-only OIDC role.
