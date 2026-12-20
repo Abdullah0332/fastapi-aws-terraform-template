@@ -137,7 +137,7 @@ The Terraform and workflow tests are static. They read the files and never conta
 
 ## Results
 
-Run locally on macOS with Python 3.13.9, on 2026-12-20. The Dockerfile and the CI workflow use Python 3.12; the CI run passed on that version on 20 December 2026.
+Run locally on macOS with Python 3.13.9, on 2026-12-20. The Dockerfile and the CI workflow use Python 3.15; the CI run passed on that version on 20 December 2026.
 
 | Command | Result |
 | --- | --- |
@@ -155,7 +155,7 @@ There are no performance numbers, cost figures or deployment timings in this REA
 | --- | --- |
 | `terraform plan` and `terraform apply` | An AWS account, a state bucket and the two files described under "The infrastructure". |
 | `docker build` | Docker. The Dockerfile has not been built. |
-| The deploy job | The applied infrastructure and the repository variables. Without them the job is skipped, which is what happened on the first push. |
+| The deploy job | The applied infrastructure and the repository variables. Without them the job is skipped, which is what has happened on every push so far. |
 | The OIDC role assumption, the rolling deployment, the circuit breaker rollback and the alarms | All of the above. None of this behaviour has been observed. The descriptions in this README are what the configuration is written to do. |
 
 ## Limitations
