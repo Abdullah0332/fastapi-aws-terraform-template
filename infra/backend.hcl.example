@@ -1,0 +1,6 @@
+# Copy to backend.hcl and fill in. The bucket must exist before terraform init.
+bucket       = "my-terraform-state-bucket"
+key          = "fastapi-aws-terraform-template/production/terraform.tfstate"
+region       = "eu-central-1"
+encrypt      = true
+use_lockfile = true

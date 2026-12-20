@@ -1,0 +1,97 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    name: Build, push and deploy
+    needs: test
+    # The variables come from the Terraform output; until they are set there is nothing to deploy to.
+    if: vars.AWS_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    # Do not add "environment:" to this job. It changes the subject of the OIDC
+    # token, and the role's trust policy only accepts the branch subject.
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      IMAGE_TAG: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Assume the deploy role
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Log in to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push the image
+        env:
+          ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+          IMAGE: ${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}:${{ github.sha }}
+        run: |
+          # Tags are immutable, so a re-run uses the image that is already there.
+          if aws ecr describe-images --repository-name "$ECR_REPOSITORY" \
+              --image-ids imageTag="$IMAGE_TAG" > /dev/null 2>&1; then
+            echo "Image $IMAGE_TAG is already in ECR."
+          else
+            docker build --build-arg APP_VERSION="$IMAGE_TAG" --tag "$IMAGE" .
+            docker push "$IMAGE"
+          fi
+
+      - name: Download the current task definition
+        env:
+          TASK_FAMILY: ${{ vars.TASK_FAMILY }}
+        run: |
+          aws ecs describe-task-definition --task-definition "$TASK_FAMILY" \
+            --query taskDefinition > task-definition.json
+
+      - name: Set the new image in the task definition
+        id: render
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: task-definition.json
+          container-name: ${{ vars.CONTAINER_NAME }}
+          image: ${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}:${{ github.sha }}
+
+      - name: Register the task definition and update the service
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.render.outputs.task-definition }}
+          cluster: ${{ vars.ECS_CLUSTER }}
+          service: ${{ vars.ECS_SERVICE }}
+          # After a circuit breaker rollback the service is stable on the old revision,
+          # so the next step checks which version is serving.
+          wait-for-service-stability: true
+
+      - name: Check that the new version is serving
+        env:
+          SERVICE_URL: ${{ vars.SERVICE_URL }}
+        run: |
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            body=$(curl --silent --show-error --max-time 5 "$SERVICE_URL/version" || true)
+            if echo "$body" | grep --quiet "\"$IMAGE_TAG\""; then
+              echo "Serving $IMAGE_TAG"
+              exit 0
+            fi
+            echo "Attempt $attempt: got '$body'"
+            sleep 6
+          done
+          echo "The service did not report version $IMAGE_TAG"
+          exit 1
